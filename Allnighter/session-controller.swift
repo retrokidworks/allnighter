@@ -243,11 +243,20 @@ final class SessionController {
         dimmedAt = nil
     }
 
-    // 어느 입력이든(kCGAnyInputEventType) 마지막으로 들어온 뒤 지난 시간을 본다.
-    private static let anyInput: CGEventType = {
-        guard let type = CGEventType(rawValue: ~0) else { fatalError("kCGAnyInputEventType is unavailable") }
-        return type
-    }()
+    // 사람이 돌아왔다고 볼 입력. kCGAnyInputEventType 은 쓰지 않는다 — 커서도 안 움직이는 트랙패드 접촉 신호까지 세어,
+    // 손을 떼고 있어도 시계가 되감겨 어두워지지 않는다(실측).
+    private static let userInputs: [CGEventType] = [
+        .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+        .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel,
+        .keyDown, .keyUp, .flagsChanged, .tabletPointer, .tabletProximity,
+    ]
+
+    // 마지막 입력 뒤 지난 시간.
+    private static func idleTime() -> TimeInterval {
+        let times = userInputs.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }
+        guard let shortest = times.min() else { fatalError("userInputs is empty") }
+        return shortest
+    }
 
     // 세션이 켜져 있고 시간이 정해져 있으면, 입력이 그만큼 없을 때 어둡게 하고 입력이 들어오면 바로 되돌린다.
     // 뚜껑 닫기를 켰으면 닫힌 동안 화면을 끄고, 열면 어둡게 한 것까지 되돌린다(시간을 정하지 않았어도).
@@ -284,7 +293,7 @@ final class SessionController {
             #endif
             while !Task.isCancelled {
                 guard let self else { return }
-                let idle = CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: Self.anyInput)
+                let idle = Self.idleTime()
                 #if APP_STORE
                 let lidClosed = false
                 #else
