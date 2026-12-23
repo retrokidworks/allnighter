@@ -19,6 +19,9 @@ backlight drops all the way to zero (not a black overlay — the backlight itsel
 Touch anything and it comes straight back to where it was. Your brightness is
 saved to disk first, so even a force-quit mid-session is restored on next launch.
 
+**Dim display now.** Don't want to wait? Pick this in the menu and the backlight goes to zero right away,
+with or without a session. Touch anything after a couple of seconds and it comes back.
+
 **Stay awake with lid closed.** Keeps a MacBook running with the lid shut.
 This uses a small privileged helper
 (see below). If the app goes away for any reason, the helper turns the setting

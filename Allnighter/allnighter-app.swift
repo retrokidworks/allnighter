@@ -103,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startFor.submenu = durations
         menu.addItem(startFor)
         menu.addItem(.separator())
+        menu.addItem(actionItem("Dim display now") { $0.session.dimNow() })
         let dimAfter = NSMenu()
         dimAfter.addItem(toggleItem("Off", on: session.dimAfterMinutes == nil) { $0.session.setDimAfter(minutes: nil) })
         for minutes in Self.dimDelays {

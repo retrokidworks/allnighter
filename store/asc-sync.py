@@ -1,6 +1,6 @@
 """
 App Store Connect 를 저장소 값과 같게 맞추고, submit 단계에서 심사에 낸다(멱등 — 몇 번 돌려도 같은 결과).
-  cd personal/allnighter/store && uvx --from pyjwt --with cryptography python asc-sync.py [단계...]
+  cd personal/allnighter/store && uv run python asc-sync.py [단계...]
 단계: version app-info localizations screenshots age-rating pricing review iap build submit resubmit (생략하면 submit·resubmit 빼고 전부)
 거절된 뒤에는 고친 단계만 돌리고 resubmit(같은 제출 건을 다시 낸다).
 스크린샷은 render.sh 가 만든 01.jpg·02.jpg. App Store 판 기능만 적는다(뚜껑 닫기는 직접 배포판 전용, 어둡게는 밝기 키 방식).

@@ -54,7 +54,7 @@ codesign --sign "Developer ID Application" --timestamp "$dmg"
 
 # notarytool 은 거부(Invalid)돼도 0 으로 끝난다 — 상태를 직접 본다.
 status=$(xcrun notarytool submit "$dmg" --key "$api_key" --key-id "$api_key_id" --issuer "$api_issuer" --wait --output-format json |
-  python3 -c 'import json, sys; d = json.load(sys.stdin); print(d["status"], d["id"])')
+  uv run --quiet python -c 'import json, sys; d = json.load(sys.stdin); print(d["status"], d["id"])')
 echo "notarization: $status"
 case "$status" in
   Accepted*) ;;

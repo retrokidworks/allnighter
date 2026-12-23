@@ -42,10 +42,15 @@ final class SessionController {
     private var queue: Task<Void, Never>?
     private let brightness: BrightnessController?
     private var idleWatcher: Task<Void, Never>?
+    // 화면을 어둡게 한 시각. 돌아온 입력을 가려낼 기준이라, 감시를 새로 걸어도 이어진다.
+    private var dimmedAt: Date?
     private var safetyWatcher: Task<Void, Never>?
     #if !APP_STORE
     private let lid = LidController()
     private var approvalWatcher: Task<Void, Never>?
+    #else
+    // 바로 어둡게 하려다 키 권한이 없어 설정을 열었다.
+    private var dimNowNeedsAccess = false
     #endif
 
     init() {
@@ -86,7 +91,7 @@ final class SessionController {
 
     // 어둡게 하기를 켰는데 키 권한이 아직 이 프로세스에 없다 — 허용했다면 다시 켜야 한다.
     var dimNeedsReopen: Bool {
-        guard dimAfterMinutes != nil, let brightness else { return false }
+        guard dimAfterMinutes != nil || dimNowNeedsAccess, let brightness else { return false }
         return !brightness.hasAccess
     }
     #endif
@@ -103,6 +108,11 @@ final class SessionController {
     // 세션 중에 옵션을 바꾸면 바로 적용한다.
     func setDimAfter(minutes: Int?) {
         enqueue { await $0.performSetDimAfter(minutes: minutes) }
+    }
+
+    // 기다리지 않고 바로 어둡게 한다. 세션이 꺼져 있어도 되고, 입력이 들어오면 되돌린다.
+    func dimNow() {
+        enqueue { await $0.performDimNow() }
     }
 
     func setLidAwake(_ on: Bool) {
@@ -148,7 +158,8 @@ final class SessionController {
     }
 
     private func performStop() async {
-        guard isActive else { return }
+        // 세션 없이 바로 어둡게 한 채로 끝낼 때도 밝기는 되돌린다.
+        guard isActive || dimmedAt != nil else { return }
         lastError = nil
         await tearDown()
     }
@@ -200,12 +211,36 @@ final class SessionController {
         dimAfterMinutes = minutes
         lastError = nil
         do {
-            try brightness?.restorePending()
+            try restoreBrightness()
             if minutes != nil { try brightness?.ensureAccess() }
         } catch {
             lastError = error.localizedDescription
         }
         updateIdleWatcher()
+    }
+
+    private func performDimNow() async {
+        guard let brightness else {
+            lastError = "Display dimming is unavailable"
+            return
+        }
+        lastError = nil
+        do {
+            #if APP_STORE
+            dimNowNeedsAccess = !brightness.hasAccess
+            #endif
+            try brightness.ensureAccess()
+            try brightness.dim()
+            dimmedAt = Date()
+        } catch {
+            lastError = error.localizedDescription
+        }
+        updateIdleWatcher()
+    }
+
+    private func restoreBrightness() throws {
+        try brightness?.restorePending()
+        dimmedAt = nil
     }
 
     // 어느 입력이든(kCGAnyInputEventType) 마지막으로 들어온 뒤 지난 시간을 본다.
@@ -216,6 +251,7 @@ final class SessionController {
 
     // 세션이 켜져 있고 시간이 정해져 있으면, 입력이 그만큼 없을 때 어둡게 하고 입력이 들어오면 바로 되돌린다.
     // 뚜껑 닫기를 켰으면 닫힌 동안 화면을 끄고, 열면 어둡게 한 것까지 되돌린다(시간을 정하지 않았어도).
+    // 세션 없이 바로 어둡게 했으면 되돌릴 때까지만 본다.
     private func updateIdleWatcher() {
         idleWatcher?.cancel()
         idleWatcher = nil
@@ -230,19 +266,18 @@ final class SessionController {
         #if APP_STORE
         let watchesLid = false
         #else
-        let watchesLid = lidAwake
+        let watchesLid = isActive && lidAwake
         #endif
-        guard isActive, dimAfterMinutes != nil || watchesLid else { return }
+        let threshold = isActive ? dimAfterMinutes.map { TimeInterval($0 * 60) } : nil
+        guard threshold != nil || watchesLid || dimmedAt != nil else { return }
         guard let brightness else {
             lastError = "Display dimming is unavailable"
             return
         }
-        let threshold = dimAfterMinutes.map { TimeInterval($0 * 60) }
         idleWatcher = Task { [weak self] in
             // App Store 판은 밝기 키를 보내 어둡게 하는데, 그 키도 입력으로 잡힌다. 어둡게 한 뒤 키를 다 보낼 때까지(settle)
             // 들어온 입력은 무시하고, 그 뒤에 들어온 입력만 사람이 돌아온 것으로 본다.
             let settle: TimeInterval = 2
-            var dimmedAt: Date?
             var lidWasClosed = false
             #if !APP_STORE
             var displayOffRequestedAt: Date?
@@ -261,14 +296,14 @@ final class SessionController {
                     #if !APP_STORE
                     try self.holdDisplayOff(lidClosed: lidClosed, lidWasClosed: lidWasClosed, requestedAt: &displayOffRequestedAt)
                     #endif
-                    if let since = dimmedAt.map({ Date().timeIntervalSince($0) }) {
+                    if let since = self.dimmedAt.map({ Date().timeIntervalSince($0) }) {
                         if !lidClosed, lidWasClosed || (since > settle && idle < since - settle) {
-                            try brightness.restorePending()
-                            dimmedAt = nil
+                            try self.restoreBrightness()
+                            if threshold == nil, !watchesLid { return }
                         }
                     } else if !lidClosed, idleExpired {
                         try brightness.dim()
-                        dimmedAt = Date()
+                        self.dimmedAt = Date()
                         self.lastError = nil
                     }
                 } catch {
@@ -389,7 +424,7 @@ final class SessionController {
         idleWatcher?.cancel()
         idleWatcher = nil
         do {
-            try brightness?.restorePending()
+            try restoreBrightness()
         } catch {
             if lastError == nil { lastError = error.localizedDescription }
         }
