@@ -1,8 +1,9 @@
 """
 App Store Connect 를 저장소 값과 같게 맞추고, submit 단계에서 심사에 낸다(멱등 — 몇 번 돌려도 같은 결과).
   cd personal/allnighter/store && uv run python asc-sync.py [단계...]
-단계: version app-info localizations screenshots age-rating pricing review iap build submit resubmit (생략하면 submit·resubmit 빼고 전부)
+단계: version app-info localizations screenshots age-rating pricing review iap build withdraw submit resubmit (생략하면 withdraw·submit·resubmit 빼고 전부)
 거절된 뒤에는 고친 단계만 돌리고 resubmit(같은 제출 건을 다시 낸다).
+심사 대기 중에 빌드를 바꾸려면 withdraw 로 거둔 뒤 version localizations build submit.
 스크린샷은 render.sh 가 만든 01.jpg·02.jpg. App Store 판 기능만 적는다(뚜껑 닫기는 직접 배포판 전용, 어둡게는 밝기 키 방식).
 eggtimer 의 store/asc/sync.py 와 같은 틀이다. API 키는 저장소 밖 ~/.appstoreconnect/private_keys 에 있다.
 """
@@ -10,8 +11,8 @@ import hashlib, json, os, sys, time, urllib.error, urllib.request
 import jwt
 
 APP_ID = "6816585258"
-VERSION = "0.1.15"  # tools/app-store.sh 에 준 버전과 같아야 빌드를 붙일 수 있다
-BUILD_NUMBER = "2612231125"
+VERSION = "0.1.16"  # tools/app-store.sh 에 준 버전과 같아야 빌드를 붙일 수 있다
+BUILD_NUMBER = "2612231258"
 SITE_URL = "https://allnighter.retrokidworks.com"
 PRIVACY_URL = SITE_URL + "/privacy.html"
 COPYRIGHT = "2026 retrokidworks"
@@ -57,6 +58,7 @@ Dimming works by pressing the brightness keys for you, so macOS asks you once to
 Allnighter is free and open source.""",
     # 업데이트마다 고친다. 첫 버전에는 넣을 수 없는 칸이다.
     "whatsNew": """• Dim display now: turn the screen dark right away from the menu, even without a session. Move the mouse and it comes back.
+• Dim display after is more reliable: brushing the trackpad without moving the pointer no longer restarts the wait.
 • Allnighter now stops and lets you know if your Mac gets too hot or the battery drops to 10%.""",
 }
 
@@ -343,6 +345,24 @@ def step_build():
     print("build", BUILD_NUMBER, "attached")
 
 
+def step_withdraw():
+    # 아직 심사가 시작되지 않은 제출만 거둔다. 거두면 버전이 DEVELOPER_REJECTED 가 되어 다시 고칠 수 있다.
+    waiting = call("GET", f"/v1/reviewSubmissions?filter[app]={APP_ID}&filter[state]=WAITING_FOR_REVIEW")["data"]
+    if len(waiting) != 1:
+        raise SystemExit("심사 대기 중인 제출 건이 하나가 아니다")
+    submission_id = waiting[0]["id"]
+    call("PATCH", f"/v1/reviewSubmissions/{submission_id}", {"data": {"type": "reviewSubmissions",
+        "id": submission_id, "attributes": {"canceled": True}}})
+    # 거두기는 바로 끝나지 않는다 — COMPLETE 가 되어야 새로 낼 수 있다.
+    for _ in range(60):
+        state = call("GET", f"/v1/reviewSubmissions/{submission_id}")["data"]["attributes"]["state"]
+        if state == "COMPLETE":
+            print("withdrawn", submission_id)
+            return
+        time.sleep(5)
+    raise SystemExit(f"제출 건 {submission_id} 이 아직 {state} 이다")
+
+
 def step_submit():
     v = app_store_version()
     submission = call("POST", "/v1/reviewSubmissions", {"data": {"type": "reviewSubmissions", "attributes": {
@@ -371,6 +391,6 @@ def step_resubmit():
 
 STEPS = {"version": step_version, "app-info": step_app_info, "localizations": step_localizations,
          "screenshots": step_screenshots, "age-rating": step_age_rating, "pricing": step_pricing,
-         "review": step_review, "iap": step_iap, "build": step_build, "submit": step_submit, "resubmit": step_resubmit}
-for name in sys.argv[1:] or [s for s in STEPS if s not in ("submit", "resubmit")]:
+         "review": step_review, "iap": step_iap, "build": step_build, "withdraw": step_withdraw, "submit": step_submit, "resubmit": step_resubmit}
+for name in sys.argv[1:] or [s for s in STEPS if s not in ("withdraw", "submit", "resubmit")]:
     STEPS[name]()
