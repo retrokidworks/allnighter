@@ -10,8 +10,8 @@ import hashlib, json, os, sys, time, urllib.error, urllib.request
 import jwt
 
 APP_ID = "6816585258"
-VERSION = "0.1.8"  # tools/app-store.sh 에 준 버전과 같아야 빌드를 붙일 수 있다
-BUILD_NUMBER = "2610021246"
+VERSION = "0.1.15"  # tools/app-store.sh 에 준 버전과 같아야 빌드를 붙일 수 있다
+BUILD_NUMBER = "2612231125"
 SITE_URL = "https://allnighter.retrokidworks.com"
 PRIVACY_URL = SITE_URL + "/privacy.html"
 COPYRIGHT = "2026 retrokidworks"
@@ -38,14 +38,16 @@ LISTING = {
     "promotionalText": "Right-click the eye in the menu bar to start. Right-click again to stop.",
     "description": """Allnighter keeps your Mac awake, so downloads, builds, renders, uploads and long calls keep going while you step away — and it can turn the screen down to black while it works.
 
-Pick how long to wait under Dim display after. When you haven't touched the mouse or keyboard for that long, Allnighter lowers the display brightness all the way. Move the mouse and it comes back to the brightness you chose.
+Pick how long to wait under Dim display after. When you haven't touched the mouse or keyboard for that long, Allnighter lowers the display brightness all the way. Move the mouse and it comes back to the brightness you chose. Don't want to wait? Choose Dim display now.
 
 Right-click the eye in the menu bar to start. Right-click again to stop. Or pick a time — 15 or 30 minutes, or 1, 2, 4 or 8 hours — and Allnighter stops on its own.
 
 • Lives in the menu bar, no Dock icon
 • Dims the display when you're away, brings it back when you return
+• Dim display now turns the screen dark right away
 • Right-click to start or stop in one move
 • Timed sessions from 15 minutes to 8 hours
+• Stops on its own if your Mac gets too hot or the battery drops to 10%
 • A short sound when a session starts and ends, which you can turn off
 • Launch at login
 • No account, no tracking, no network access
@@ -53,6 +55,9 @@ Right-click the eye in the menu bar to start. Right-click again to stop. Or pick
 Dimming works by pressing the brightness keys for you, so macOS asks you once to allow Allnighter in System Settings › Privacy & Security.
 
 Allnighter is free and open source.""",
+    # 업데이트마다 고친다. 첫 버전에는 넣을 수 없는 칸이다.
+    "whatsNew": """• Dim display now: turn the screen dark right away from the menu, even without a session. Move the mouse and it comes back.
+• Allnighter now stops and lets you know if your Mac gets too hot or the battery drops to 10%.""",
 }
 
 
@@ -155,6 +160,11 @@ def app_store_version():
 
 
 def step_version():
+    # 앞 버전이 판매 중이면 고칠 버전이 없다 — 새 버전 칸을 만든다.
+    versions = call("GET", f"/v1/apps/{APP_ID}/appStoreVersions?filter[platform]=MAC_OS")["data"]
+    if all(v["attributes"]["appStoreState"] in ("READY_FOR_SALE", "REPLACED_WITH_NEW_VERSION") for v in versions):
+        call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions", "attributes": {
+            "platform": "MAC_OS", "versionString": VERSION}, "relationships": {"app": rel("apps", APP_ID)}}})
     v = app_store_version()
     call("PATCH", f"/v1/appStoreVersions/{v['id']}", {"data": {"type": "appStoreVersions", "id": v["id"], "attributes": {
         "versionString": VERSION, "copyright": COPYRIGHT, "releaseType": "AFTER_APPROVAL"}}})
@@ -189,7 +199,7 @@ def step_localizations():
     upsert_localization("appStoreVersionLocalizations", f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations",
                         {"appStoreVersion": rel("appStoreVersions", v["id"])},
                         {"description": LISTING["description"], "keywords": LISTING["keywords"],
-                         "promotionalText": LISTING["promotionalText"], "supportUrl": SITE_URL, "marketingUrl": SITE_URL})
+                         "promotionalText": LISTING["promotionalText"], "whatsNew": LISTING["whatsNew"], "supportUrl": SITE_URL, "marketingUrl": SITE_URL})
     print("localizations en-US")
 
 
@@ -235,6 +245,9 @@ def step_review():
                       "opens, choose Reopen Allnighter to finish setup in the menu, then Start and leave the Mac untouched for one "
                       "minute. The screen goes dark; move the mouse and brightness returns to the level chosen under "
                       "Brightness when you're back. No account is needed.\n\n"
+                      "Dim display now: darkens the screen right away with the same key events, with or without a session. Input in the "
+                      "first two seconds is ignored; after that, move the mouse and brightness returns.\n\n"
+                      "Notifications (optional): used only to say why a session stopped (Mac too hot, or battery at 10%).\n\n"
                       "A session starts as soon as the app launches; choose Stop or right-click the icon to end it.\n\n"
                       "Tip Jar (optional): the Tip Jar submenu lists three consumable in-app purchases (Coffee, Lunch, A Round). "
                       "They are voluntary tips and unlock nothing; every feature is free."}

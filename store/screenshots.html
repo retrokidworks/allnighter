@@ -69,6 +69,7 @@
         row('Stop'),
         row('Start for<span class="chev">›</span>'),
         '<div class="sep"></div>',
+        row('Dim display now'),
         row('Dim display after<span class="chev">›</span>', 'hot'),
         row('Brightness when you\'re back<span class="chev">›</span>'),
         row('<span class="check">✓</span>Launch at login'),
@@ -78,7 +79,7 @@
         row('Quit Allnighter<span class="key">⌘Q</span>'),
       ],
       submenu: ['Off', '1 minute', '2 minutes', '5 minutes', '10 minutes', '15 minutes', '30 minutes'].map((t, i) => row(i === 3 ? '<span class="check">✓</span>' + t : t, i === 3 ? 'hot' : '')),
-      submenuTop: 130,
+      submenuTop: 158,
     },
     2: {
       title: 'Right-click to start. Right-click to stop.',
@@ -89,6 +90,7 @@
         row('Stop'),
         row('Start for<span class="chev">›</span>', 'hot'),
         '<div class="sep"></div>',
+        row('Dim display now'),
         row('Dim display after<span class="chev">›</span>'),
         row('Brightness when you\'re back<span class="chev">›</span>'),
         row('<span class="check">✓</span>Launch at login'),
@@ -110,6 +112,7 @@
         row('Stop'),
         row('Start for<span class="chev">›</span>'),
         '<div class="sep"></div>',
+        row('Dim display now'),
         row('Dim display after<span class="chev">›</span>'),
         row('Brightness when you\'re back<span class="chev">›</span>'),
         row('<span class="check">✓</span>Launch at login'),
@@ -121,7 +124,7 @@
         row('Quit Allnighter<span class="key">⌘Q</span>'),
       ],
       submenu: ['Coffee — $2.99', 'Lunch — $4.99', 'A Round — $9.99'].map((t) => row(t)),
-      submenuTop: 300,
+      submenuTop: 328,
     },
   }
   const shot = shots[new URLSearchParams(location.search).get('shot')]
